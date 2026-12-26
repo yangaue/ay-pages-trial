@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>进度手记 · Pages 试用</title>
+<style>
+:root{--ink:#102c32;--muted:#50696a;--line:#c9d9d7;--teal:#006c59;--paper:#f4f8f6;--wash:#d6f3e6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(950px,91%);margin:0 auto;padding:28px 0 40px}
+header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding-bottom:18px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:750}
+small,footer,.meta{font-size:14px;color:var(--muted)}
+h1{letter-spacing:-.035em;margin:32px 0 6px;line-height:1.2;font-size:clamp(32px,5vw,46px)}
+h2{font-size:22px;letter-spacing:-.02em;margin:0}
+p{margin:0 0 24px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1.07fr;gap:clamp(24px,5vw,56px);padding:10px 0 32px;align-items:start}
+.meter{background:#123a38;color:white;padding:26px;border-radius:18px}
+.meter small{color:#b8d9ce}
+.rail{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:16px 0 12px}
+.rail i{border-radius:4px;background:#315755;height:clamp(32px,5vw,50px)}
+.rail .done{background:#83e6ba}
+.score{display:flex;align-items:baseline;gap:10px;font-size:22px}
+.score b{font-size:clamp(58px,7vw,76px);line-height:1.2;letter-spacing:-.04em}
+button,input{font:inherit;color:inherit}
+button{border:0;background:transparent;cursor:pointer;font-weight:650;min-height:44px;color:var(--teal);padding:0}
+button:hover{filter:brightness(.9)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #d79123;outline-offset:4px}
+label{display:block;font-weight:600;margin:18px 0 6px}
+input{background:white;border:1px solid var(--line);border-radius:9px;width:100%;padding:11px}
+.actions{display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-top:12px}
+.actions button{background:var(--wash);border-radius:9px;padding:9px}
+.actions .primary{background:var(--teal);color:white}
+#status{display:block;margin-top:12px;overflow-wrap:anywhere}
+#status.warn{color:#944000}
+.history{border-top:2px solid var(--ink)}
+.history>.row{padding:9px 0;border-bottom:1px solid var(--line)}
+ol{margin:0;padding:0;list-style:none;max-height:410px;overflow:auto}
+li{padding:14px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line)}
+li div{min-width:0;overflow-wrap:anywhere}
+li button{flex:none;padding:0 6px}
+li small{display:block}
+#empty{margin:25px 0}
+footer{padding-top:17px;border-top:1px solid var(--line);flex-wrap:wrap}
+@media(max-width:720px){main{padding-top:16px}.grid{grid-template-columns:1fr;gap:22px}h1{margin-top:24px}.meter{padding:20px}header{flex-wrap:wrap}.rail{margin-top:12px}.actions{grid-template-columns:1fr 1.7fr}footer{gap:4px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#006c59"/><path d="M8 21v-5m7 5V8m7 13v-9" stroke="#adf6d5" stroke-width="3.5" stroke-linecap="round"/></svg>进度手记</div><small>GitHub Pages 试用</small></header>
+<h1>今天完成了几项？</h1>
+<p>记一笔，再刷新页面。用同一个浏览器回来，看看进度和备注是否还在。</p>
+<div class="grid">
+<section>
+<div class="meter">
+<div class="row"><span>完成进度</span><strong id="percent">0%</strong></div>
+<div class="score"><b id="count">0</b><small>/ 10 项</small></div>
+<div class="rail" aria-hidden="true" id="rail"></div>
+<small id="remaining">还有 10 项</small>
+</div>
+<label for="note">备注（可选）</label>
+<input id="note" maxlength="80" autocomplete="off" placeholder="例如，完成第一次测试">
+<div class="actions"><button id="minus" disabled>减少一项</button><button class="primary" id="plus">完成一项 ＋</button></div>
+<small id="status" role="status">仅保存在此浏览器</small>
+<noscript>请启用 JavaScript 后试用。</noscript>
+</section>
+<section class="history">
+<div class="row"><h2>操作记录</h2><button id="clear" disabled>清空记录</button></div>
+<p id="empty">点击「完成一项」后，这里会显示时间、进度和备注。你也可以恢复之前的进度。</p>
+<ol id="log" aria-label="最近的操作"></ol>
+</section>
+</div>
+<footer><span>最近 50 条记录仅存本机，不跨设备同步。请勿输入敏感信息。</span><span id="speed"></span></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const key='ay-pages-trial:progress:v1';
+let entries=[],draft='',ok=true;
+const level=()=>entries.length?entries[0].to:0;
+const legal=n=>Number.isInteger(n)&&n>=0&&n<=10;
+function load(){
+ try{
+  const data=JSON.parse(localStorage.getItem(key)||'{"entries":[],"draft":""}');
+  if(!Array.isArray(data.entries)||!data.entries.every(x=>x&&legal(x.from)&&legal(x.to)&&typeof x.note==='string'&&typeof x.time==='string')||typeof data.draft!=='string')throw Error();
+  entries=data.entries.slice(0,50);draft=data.draft.slice(0,80);ok=true;
+ }catch{ok=false}
+ $('note').value=draft;
+ render();statusText(entries.length||draft?'已恢复本机数据':'仅保存在此浏览器');
+}
+function statusText(msg){
+ $('status').textContent=ok?msg:'本机存储不可用或记录异常，请勿依赖刷新保存。';
+ $('status').classList.toggle('warn',!ok);
+}
+function save(message){
+ try{
+  localStorage.setItem(key,JSON.stringify({entries,draft}));ok=true;
+ }catch{ok=false}
+ statusText(message);
+}
+function record(to,restore=false){
+ const from=level();if(!legal(to)||to===from)return;
+ const time=new Date().toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+ entries.unshift({from,to,time,restore,note:restore?'':draft.trim()});
+ entries=entries.slice(0,50);
+ if(!restore){draft='';$('note').value=''}
+ save('已保存到此浏览器 · '+time);render();
+}
+function render(){
+ const n=level();
+ $('count').textContent=n;$('percent').textContent=n*10+'%';
+ $('remaining').textContent=n===10?'全部完成':'还有 '+(10-n)+' 项';
+ $('plus').disabled=n===10;$('minus').disabled=n===0;
+ $('empty').hidden=entries.length>0;$('clear').disabled=!entries.length&&!draft;
+ $('rail').replaceChildren();
+ for(let i=0;i<10;i++){const el=document.createElement('i');if(i<n)el.className='done';$('rail').append(el)}
+ $('log').replaceChildren();
+ entries.forEach(e=>{
+  const li=document.createElement('li'),box=document.createElement('div'),info=document.createElement('small');
+  box.textContent=(e.restore?'恢复进度':e.to>e.from?'完成一项':'减少一项')+'　'+e.from+' → '+e.to;
+  info.textContent=e.time+(e.note?' · '+e.note:'');box.append(info);li.append(box);
+  if(e.to!==n){const b=document.createElement('button');b.textContent='恢复到 '+e.to+' 项';b.onclick=()=>record(e.to,true);li.append(b)}
+  $('log').append(li);
+ });
+}
+$('plus').onclick=()=>record(level()+1);
+$('minus').onclick=()=>record(level()-1);
+$('note').oninput=()=>{draft=$('note').value;$('clear').disabled=!entries.length&&!draft;save('备注草稿已保存在此浏览器')};
+$('clear').onclick=()=>{
+ if(!confirm('清空这台设备此浏览器中的进度、备注和全部操作记录？'))return;
+ try{localStorage.removeItem(key);entries=[];draft='';$('note').value='';ok=true;render();statusText('本机记录已清空')}
+ catch{ok=false;statusText('')}
+};
+window.addEventListener('storage',e=>{if(e.key===key||e.key===null)load()});
+window.addEventListener('load',()=>{
+ const nav=performance.getEntriesByType('navigation')[0];
+ if(nav&&nav.responseEnd>0&&location.protocol==='https:')$('speed').textContent='本次页面接收用时 '+(nav.responseEnd/1000).toFixed(2)+' 秒'+(nav.transferSize===0?'（可能含缓存）':'');
+});
+load();
+</script>
+</body>
+</html>
